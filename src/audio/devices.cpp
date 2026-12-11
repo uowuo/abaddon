@@ -8,6 +8,11 @@
 
 // clang-format on
 
+// ALSA's "null" PCM is always ready, which makes the audio thread spin at 100%
+static bool IsAlsaNullDevice(const ma_device_id &id) {
+    return std::strncmp(id.alsa, "null", sizeof(id.alsa)) == 0;
+}
+
 AudioDevices::AudioDevices()
     : m_playback(Gtk::ListStore::create(m_playback_columns))
     , m_capture(Gtk::ListStore::create(m_capture_columns)) {
@@ -43,14 +48,18 @@ void AudioDevices::SetDevices(ma_device_info *pPlayback, ma_uint32 playback_coun
     }
 
     // some platforms don't have a default playback device, so fallback
-    if (!m_default_playback_iter && !m_playback->children().empty()) {
-        auto first = m_playback->children().begin();
-        m_default_playback_iter = first;
-        SetActivePlaybackDevice(first);
+    if (!m_default_playback_iter) {
+        for (auto it = m_playback->children().begin(); it != m_playback->children().end(); ++it) {
+            if (IsAlsaNullDevice((*it)[m_playback_columns.DeviceID])) continue;
 
-        spdlog::get("audio")->warn(
-            "No default playback device reported; falling back to first device."
-        );
+            m_default_playback_iter = it;
+            SetActivePlaybackDevice(it);
+
+            spdlog::get("audio")->warn(
+                "No default playback device reported; falling back to first device."
+            );
+            break;
+        }
     }
 
     m_capture->clear();
@@ -69,14 +78,18 @@ void AudioDevices::SetDevices(ma_device_info *pPlayback, ma_uint32 playback_coun
     }
 
     // some platforms don't have a default capture device, so fallback
-    if (!m_default_capture_iter && !m_capture->children().empty()) {
-        auto first = m_capture->children().begin();
-        m_default_capture_iter = first;
-        SetActiveCaptureDevice(first);
+    if (!m_default_capture_iter) {
+        for (auto it = m_capture->children().begin(); it != m_capture->children().end(); ++it) {
+            if (IsAlsaNullDevice((*it)[m_capture_columns.DeviceID])) continue;
 
-        spdlog::get("audio")->warn(
-            "No default capture device reported; falling back to first device."
-        );
+            m_default_capture_iter = it;
+            SetActiveCaptureDevice(it);
+
+            spdlog::get("audio")->warn(
+                "No default capture device reported; falling back to first device."
+            );
+            break;
+        }
     }
 
     if (!m_default_playback_iter) {
